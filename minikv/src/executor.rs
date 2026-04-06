@@ -1,35 +1,48 @@
 use crate::{commands::Command, storage::Kvs};
 
-/// Ejucata el comando real en la KVS e imprime el resultado/error de la operacion
-pub fn execute(cmd: Command, kvs: &mut Kvs) {
+/// Ejecuta el comando y devuelve la respuesta en formato texto
+pub fn execute(cmd: Command, kvs: &mut Kvs) -> String {
     match cmd {
-        Command::Set(k, Some(v)) => {
-            if kvs.set(k, v).is_ok() {
-                println!("OK");
-            }
-        }
-        Command::Set(k, None) => {
-            if kvs.remove(&k).is_ok() {
-                println!("OK");
-            }
-        }
-        Command::Get(k) => match kvs.get(&k) {
-            Some(value) => println!("{}", value),
-            None => println!("ERROR: NOT FOUND"),
-        },
-        Command::Length => {
-            println!("{}", kvs.length());
-        }
-        Command::Snapshot => {
-            if let Err(e) = kvs.snapshot() {
-                eprintln!("Error al crear la snapshot: {}", e);
-            } else {
-                println!("OK");
-            }
-        }
-        Command::Unknown => println!("ERROR: UNKNOWN COMMAND"),
-        Command::MissingArgument => println!("ERROR: MISSING ARGUMENT"),
-        Command::ExtraArgument => println!("ERROR: EXTRA ARGUMENT"),
+        Command::Set(k, Some(v)) => exec_set(k, v, kvs),
+        Command::Set(k, None) => exec_remove(k, kvs),
+        Command::Get(k) => exec_get(k, kvs),
+        Command::Length => format!("{}\n", kvs.length()),
+        Command::Snapshot => exec_snapshot(kvs),
+        Command::Unknown => "ERROR \"UNKNOWN COMMAND\"\n".to_string(),
+        Command::MissingArgument => "ERROR \"MISSING ARGUMENT\"\n".to_string(),
+        Command::ExtraArgument => "ERROR \"EXTRA ARGUMENT\"\n".to_string(),
+    }
+}
+
+/// Maneja la ejecucion del comando Set
+fn exec_set(k: String, v: String, kvs: &mut Kvs) -> String {
+    match kvs.set(k, v) {
+        Ok(_) => "OK\n".to_string(),
+        Err(_) => "ERROR \"INTERNAL\"\n".to_string(),
+    }
+}
+
+/// Maneja la ejecucion de eliminar un valor
+fn exec_remove(k: String, kvs: &mut Kvs) -> String {
+    match kvs.remove(&k) {
+        Ok(_) => "OK\n".to_string(),
+        Err(_) => "ERROR \"INTERNAL\"\n".to_string(),
+    }
+}
+
+/// Maneja la ejecucion del comando Get
+fn exec_get(k: String, kvs: &mut Kvs) -> String {
+    match kvs.get(&k) {
+        Some(value) => format!("{}\n", value),
+        None => "ERROR \"NOT FOUND\"\n".to_string(),
+    }
+}
+
+/// Maneja la ejecucion del comando Snapshot
+fn exec_snapshot(kvs: &mut Kvs) -> String {
+    match kvs.snapshot() {
+        Ok(_) => "OK\n".to_string(),
+        Err(_) => "ERROR \"INTERNAL\"\n".to_string(),
     }
 }
 
