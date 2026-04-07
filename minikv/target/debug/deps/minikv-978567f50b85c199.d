@@ -8,5 +8,5 @@ src/executor.rs:
 src/storage.rs:
 Cargo.toml:
 
-# env-dep:CLIPPY_ARGS=
+# env-dep:CLIPPY_ARGS=-D__CLIPPY_HACKERY__warnings__CLIPPY_HACKERY__-D__CLIPPY_HACKERY__clippy::indexing_slicing__CLIPPY_HACKERY__-D__CLIPPY_HACKERY__clippy::if_then_some_else_none__CLIPPY_HACKERY__
 # env-dep:CLIPPY_CONF_DIR

@@ -1,35 +1,52 @@
 use crate::{commands::Command, storage::Kvs};
 
-/// Ejucata el comando real en la KVS e imprime el resultado/error de la operacion
+/// Ejecuta el comando real en la KVS e imprime el resultado
 pub fn execute(cmd: Command, kvs: &mut Kvs) {
-    match cmd {
-        Command::Set(k, Some(v)) => {
-            if kvs.set(k, v).is_ok() {
-                println!("OK");
-            }
-        }
-        Command::Set(k, None) => {
-            if kvs.remove(&k).is_ok() {
-                println!("OK");
-            }
-        }
-        Command::Get(k) => match kvs.get(&k) {
-            Some(value) => println!("{}", value),
-            None => println!("ERROR: NOT FOUND"),
-        },
-        Command::Length => {
-            println!("{}", kvs.length());
-        }
-        Command::Snapshot => {
-            if let Err(e) = kvs.snapshot() {
-                eprintln!("Error al crear la snapshot: {}", e);
-            } else {
-                println!("OK");
-            }
-        }
-        Command::Unknown => println!("ERROR: UNKNOWN COMMAND"),
-        Command::MissingArgument => println!("ERROR: MISSING ARGUMENT"),
-        Command::ExtraArgument => println!("ERROR: EXTRA ARGUMENT"),
+    let msg = match cmd {
+        Command::Set(k, Some(v)) => exec_set(kvs, k, v),
+        Command::Set(k, None) => exec_remove(kvs, &k),
+        Command::Get(k) => exec_get(kvs, &k),
+        Command::Length => kvs.length().to_string(),
+        Command::Snapshot => exec_snap(kvs),
+        Command::Unknown => "ERROR: UNKNOWN COMMAND".to_string(),
+        Command::MissingArgument => "ERROR: MISSING ARGUMENT".to_string(),
+        Command::ExtraArgument => "ERROR: EXTRA ARGUMENT".to_string(),
+    };
+
+    if !msg.is_empty() {
+        println!("{msg}");
+    }
+}
+
+fn exec_set(kvs: &mut Kvs, k: String, v: String) -> String {
+    if kvs.set(k, v).is_ok() {
+        "OK".to_string()
+    } else {
+        String::new()
+    }
+}
+
+fn exec_remove(kvs: &mut Kvs, k: &str) -> String {
+    if kvs.remove(k).is_ok() {
+        "OK".to_string()
+    } else {
+        String::new()
+    }
+}
+
+fn exec_get(kvs: &Kvs, k: &str) -> String {
+    if let Some(v) = kvs.get(k) {
+        v.clone()
+    } else {
+        "ERROR: NOT FOUND".to_string()
+    }
+}
+
+fn exec_snap(kvs: &mut Kvs) -> String {
+    if let Err(e) = kvs.snapshot() {
+        format!("Error: {e}")
+    } else {
+        "OK".to_string()
     }
 }
 

@@ -58,14 +58,11 @@ impl Kvs {
 
     /// Funcion para extraer un string entre comillas
     fn parse_quoted(s: &str) -> Option<(String, String)> {
-        let s_limpio = s.trim_start();
-        let mut result = String::new();
-        let mut rest = String::new();
-        let mut started = false;
-        let mut closed = false;
-        let mut escaped = false;
+        // Agrupamos variables para ahorrar líneas
+        let (mut result, mut rest) = (String::new(), String::new());
+        let (mut started, mut closed, mut escaped) = (false, false, false);
 
-        for c in s_limpio.chars() {
+        for c in s.trim_start().chars() {
             if !started {
                 if c == '"' {
                     started = true;
@@ -87,11 +84,7 @@ impl Kvs {
                 rest.push(c);
             }
         }
-        if started && closed {
-            Some((result, rest))
-        } else {
-            None
-        }
+        (started && closed).then_some((result, rest))
     }
 
     /// Devuelve un error de datos invalidos con el mensaje dado
@@ -348,34 +341,40 @@ mod tests {
     }
 
     #[test]
-    fn storage_test_invalid_data_file_missing_value() {
+    fn storage_test_invalid_data_file_missing_value() -> io::Result<()> {
         let _ = std::fs::remove_file("test_data_inv1");
         let _ = std::fs::remove_file("test_log_inv1");
 
-        std::fs::write("test_data_inv1", "\"k\"\n").unwrap();
+        std::fs::write("test_data_inv1", "\"k\"\n")?;
 
         let result = Kvs::with_files("test_data_inv1", "test_log_inv1");
 
-        assert!(result.is_err());
-        assert_eq!(result.unwrap_err().to_string(), "ERROR: INVALID DATA FILE");
+        match result {
+            Err(e) => assert_eq!(e.to_string(), "ERROR: INVALID DATA FILE"),
+            Ok(_) => return Err(io::Error::other("Debería haber fallado")),
+        }
 
         let _ = std::fs::remove_file("test_data_inv1");
         let _ = std::fs::remove_file("test_log_inv1");
+        Ok(())
     }
 
     #[test]
-    fn storage_test_invalid_log_file_bad_entry() {
+    fn storage_test_invalid_log_file_bad_entry() -> io::Result<()> {
         let _ = std::fs::remove_file("test_data_inv2");
         let _ = std::fs::remove_file("test_log_inv2");
 
-        std::fs::write("test_log_inv2", "get \"k\"\n").unwrap();
+        std::fs::write("test_log_inv2", "get \"k\"\n")?;
 
         let result = Kvs::with_files("test_data_inv2", "test_log_inv2");
 
-        assert!(result.is_err());
-        assert_eq!(result.unwrap_err().to_string(), "ERROR: INVALID LOG FILE");
+        match result {
+            Err(e) => assert_eq!(e.to_string(), "ERROR: INVALID LOG FILE"),
+            Ok(_) => return Err(io::Error::other("Debería haber fallado")),
+        }
 
         let _ = std::fs::remove_file("test_data_inv2");
         let _ = std::fs::remove_file("test_log_inv2");
+        Ok(())
     }
 }
