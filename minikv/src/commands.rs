@@ -19,58 +19,55 @@ pub enum Command {
 
 /// Toma el vector de argumentos y lo traduce a una comando valido
 impl Command {
-    pub fn translator(mut parts: Vec<String>) -> Self {
-        if parts.is_empty() {
-            return Command::MissingArgument;
-        }
+    pub fn translator(parts: Vec<String>) -> Self {
+        let mut it = parts.into_iter();
 
-        match parts[0].as_str() {
-            "set" => {
-                if parts.len() == 3 {
-                    let v = parts.remove(2);
-                    let k = parts.remove(1);
-                    Command::Set(k, Some(v))
-                } else if parts.len() == 2 {
-                    Command::Set(parts.remove(1), None)
-                } else if parts.len() == 1 {
-                    Command::MissingArgument
-                } else {
-                    Command::ExtraArgument
+        if let Some(cmd) = it.next() {
+            match cmd.as_str() {
+                "set" => Self::parse_set(&mut it),
+                "get" => Self::parse_get(&mut it),
+                "length" => {
+                    if it.next().is_none() {
+                        Command::Length
+                    } else {
+                        Command::ExtraArgument
+                    }
                 }
-            }
-            "get" => {
-                if parts.len() == 2 {
-                    Command::Get(parts.remove(1))
-                } else if parts.len() == 1 {
-                    Command::MissingArgument
-                } else {
-                    Command::ExtraArgument
+                "snapshot" => {
+                    if it.next().is_none() {
+                        Command::Snapshot
+                    } else {
+                        Command::ExtraArgument
+                    }
                 }
+                _ => Command::Unknown,
             }
-            "length" => {
-                if parts.len() == 1 {
-                    Command::Length
-                } else {
-                    Command::ExtraArgument
-                }
-            }
-            "snapshot" => {
-                if parts.len() == 1 {
-                    Command::Snapshot
-                } else {
-                    Command::ExtraArgument
-                }
-            }
-            _ => Command::Unknown,
+        } else {
+            Command::MissingArgument
+        }
+    }
+
+    fn parse_set(it: &mut impl Iterator<Item = String>) -> Self {
+        match (it.next(), it.next(), it.next()) {
+            (Some(k), Some(v), None) => Command::Set(k, Some(v)),
+            (Some(k), None, _) => Command::Set(k, None),
+            (None, _, _) => Command::MissingArgument,
+            _ => Command::ExtraArgument,
+        }
+    }
+
+    fn parse_get(it: &mut impl Iterator<Item = String>) -> Self {
+        match (it.next(), it.next()) {
+            (Some(k), None) => Command::Get(k),
+            (None, _) => Command::MissingArgument,
+            _ => Command::ExtraArgument,
         }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Funcio aux para pasar crear un Vec<String>
     fn args(v: &[&str]) -> Vec<String> {
         let mut result = Vec::new();
         for s in v {

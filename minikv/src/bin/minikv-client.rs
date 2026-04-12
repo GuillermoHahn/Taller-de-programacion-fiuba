@@ -5,33 +5,30 @@ use std::time::Duration;
 
 const TIMEOUT_SECS: u64 = 5;
 
-/// Punto de entrada del cliente
+/// Punto de entrada
 fn main() {
     let args: Vec<String> = env::args().collect();
-    if args.len() < 2 {
+    let Some(addr) = args.get(1) else {
         println!("ERROR \"INVALID ARGS\"");
         return;
-    }
+    };
 
-    if let Err(e) = run_client(&args[1]) {
+    if let Err(e) = run_client(addr) {
         println!("{}", e);
     }
 }
 
-/// Establece la conexion y comienza a procesar comandos
+/// Establece la conexion y delega el control a process_stdin
 fn run_client(addr: &str) -> Result<(), String> {
-    let stream = match TcpStream::connect(addr) {
-        Ok(s) => s,
-        Err(_) => return Err("ERROR \"CLIENT SOCKET BINDING\"".to_string()),
+    let Ok(stream) = TcpStream::connect(addr) else {
+        return Err("ERROR \"CLIENT SOCKET BINDING\"".to_string());
     };
 
     configure_timeouts(&stream)?;
-
-    // Le pasamos la propiedad completa de 'stream'
     process_stdin(stream)
 }
 
-/// Configura los tiempos de espera del socket para evitar bloqueos
+/// Configurar los timeout del socket a nivel SO
 fn configure_timeouts(stream: &TcpStream) -> Result<(), String> {
     let timeout = Some(Duration::from_secs(TIMEOUT_SECS));
     if stream.set_read_timeout(timeout).is_err() || stream.set_write_timeout(timeout).is_err() {
@@ -40,49 +37,68 @@ fn configure_timeouts(stream: &TcpStream) -> Result<(), String> {
     Ok(())
 }
 
-/// Lee comandos de la consola de forma interactiva
+/// Conecta al usario con el servidor
 fn process_stdin(stream: TcpStream) -> Result<(), String> {
     let stdin = io::stdin();
     let mut input_reader = stdin.lock().lines();
-
-    // El BufReader ahora es el dueño absoluto del socket
     let mut server_reader = BufReader::new(stream);
 
+    // Bucle de eventos
     while let Some(Ok(line)) = input_reader.next() {
         if line.trim().is_empty() {
             continue;
         }
-        send_receive(&mut server_reader, &line)?;
+        send_request(server_reader.get_mut(), &line)?;
+        receive_response(&mut server_reader)?;
     }
     Ok(())
 }
 
-/// Envia el comando al servidor y espera su respuesta
-fn send_receive(server_reader: &mut BufReader<TcpStream>, line: &str) -> Result<(), String> {
+/// La linea del usuario se envia por el canal al servidor
+fn send_request(stream: &mut TcpStream, line: &str) -> Result<(), String> {
     let request = format!("{}\n", line);
-
-    // Accedemos temporalmente al socket subyacente para enviar los bytes
-    if server_reader
-        .get_mut()
-        .write_all(request.as_bytes())
-        .is_err()
-    {
+    if stream.write_all(request.as_bytes()).is_err() {
         return Err("ERROR \"CONNECTION CLOSED\"".to_string());
     }
+    Ok(())
+}
 
+/// Escucha el canal y muestra el resultado por pantalla
+fn receive_response(reader: &mut BufReader<TcpStream>) -> Result<(), String> {
     let mut response = String::new();
-    match server_reader.read_line(&mut response) {
+    match reader.read_line(&mut response) {
         Ok(0) => Err("ERROR \"CONNECTION CLOSED\"".to_string()),
         Ok(_) => {
             print!("{}", response);
             Ok(())
         }
-        Err(e) => {
-            if e.kind() == io::ErrorKind::TimedOut || e.kind() == io::ErrorKind::WouldBlock {
-                Err("ERROR \"TIMEOUT\"".to_string())
-            } else {
-                Err("ERROR \"CONNECTION CLOSED\"".to_string())
-            }
-        }
+        Err(e) => Err(format_read_error(e)),
+    }
+}
+
+/// Traduce los errores a los errores de la minikv
+fn format_read_error(e: io::Error) -> String {
+    if e.kind() == io::ErrorKind::TimedOut || e.kind() == io::ErrorKind::WouldBlock {
+        "ERROR \"TIMEOUT\"".to_string()
+    } else {
+        "ERROR \"CONNECTION CLOSED\"".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Error, ErrorKind};
+
+    #[test]
+    fn test_format_timeout_error() {
+        let err = Error::new(ErrorKind::TimedOut, "socket timeout");
+        assert_eq!(format_read_error(err), "ERROR \"TIMEOUT\"");
+    }
+
+    #[test]
+    fn test_format_connection_reset_error() {
+        let err = Error::new(ErrorKind::ConnectionReset, "connection reset by peer");
+        assert_eq!(format_read_error(err), "ERROR \"CONNECTION CLOSED\"");
     }
 }
